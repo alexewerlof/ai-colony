@@ -1,0 +1,17 @@
+{
+  "name": "ai-colony",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test util/parse.test.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "js-yaml": "^4.1.1",
+    "jty": "^4.0.0"
+  }
+}
