@@ -2,19 +2,18 @@ import process from 'node:process';
 import { glob, readFile } from 'node:fs/promises';
 import { LLM } from './llm.js';
 import { Thread } from './Thread.js';
-import * as msg from './msg.js'
-import { Persona } from './persona.js';
 import { parseMarkdownWithFrontmatter } from './util/parse.js';
 import { AssistantMessage, UserMessage } from './Message.js';
+import { Conversation } from './Conversation.js';
 
 process.loadEnvFile('.env');
 
-async function loadPersonas() {
+async function loadSouls() {
     const soulFileNames = await Array.fromAsync(glob('souls/*.md'));
     return await Promise.all(soulFileNames.map(async (soulFileName) => {
         const fileContent = await readFile(soulFileName, 'utf-8');
         const { content, frontmatter } = parseMarkdownWithFrontmatter(fileContent);
-        return new Persona(frontmatter, content);
+        return { ...frontmatter, content };
     }))
 }
 
@@ -27,29 +26,57 @@ async function main() {
     const { data: models } = await llm.getModels();
     console.table(models)
 
-    const personas = await loadPersonas();
+    const souls = await loadSouls();
 
-    console.log('Personas loaded:');
-    for (const persona of personas) {
-        console.log(`- ${persona.name}`);
+    console.log('Souls loaded:');
+    for (const soul of souls) {
+        console.log(`- ${soul.name}`);
     }
 
-    const thread = new Thread('You are a participant in a conversation about building a 10 story digital shopping mall. You will be talking with other participants who have different perspectives and expertise. Your goal is to contribute to the conversation in a way that matches your character and concerns. Always stay in character and provide thoughtful insights related to the topic.');
-
-    thread.add(new UserMessage('Tell me a joke'));
-
-    const assistantResponse = new AssistantMessage()
     
-    for await (const response of llm.completionMessageStream(thread.messages)) {
-        process.stdout.write(response);
-        assistantResponse.appendContent(response);
+    function pickRandomSoul() {
+        return souls[Math.floor(Math.random() * souls.length)]
     }
 
-    process.stdout.write('\n')
+    const conversation = new Conversation()
 
-    thread.add(assistantResponse);
+    const topic = `Building an content management system for an online product catalog`
+
+    let soul
     
-    console.log(thread.toString());
+    do {
+        const oldSoulName = soul?.name
+        soul = pickRandomSoul()
+        if (soul.name === oldSoulName) {
+            continue
+        }
+        const thread = new Thread(
+            `This is a Slack conversation about ${topic}.`,
+            `You will be presented with a conversation history and a role to add to the discourse`,
+            `while staying in character and adding thoughtful insights that matches your role.`,
+            `Do **NOT** repeat what's already discussed and decided.`
+        )
+        const userMessage = new UserMessage(`You are ${soul.name} and your role is ${soul.role}. ${soul.content}`)
+        if (conversation.isEmpty()) {
+            userMessage.addPart(`Kick start the conversation.`)
+        } else {
+            userMessage.addPart(`Below is the conversation so far:\n${conversation.toString()}`)
+        }
+        userMessage.addPart(`What do you add to the conversation? Skip the greetings and go to the point.`)
+    
+        thread.add(userMessage)
+        const assistantResponse = new AssistantMessage()
+        
+        console.log(`\n# ${soul.name}:`)
+        for await (const response of llm.completionMessageStream(thread.messages)) {
+            process.stdout.write(response);
+            assistantResponse.addPart(response);
+        }
+    
+        process.stdout.write('\n')
+    
+        conversation.add(soul.name, assistantResponse.content);
+    } while (true)
 }
 
 main().catch(console.error);

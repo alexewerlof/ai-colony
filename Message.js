@@ -1,23 +1,39 @@
+import { isStr } from "jty";
+
 const VALID_ROLES = ['system', 'user', 'assistant'];
+
+function partToStr(part) {
+    switch (typeof part) {
+        case 'string':
+            return part
+        case 'number':
+        case 'boolean':
+            return String(part)
+        case 'object':
+            return part === null ? undefined : JSON.stringify(part)
+        default:
+            return undefined
+    }
+}
 
 export class Message {
     #role
-    #contents
+    #parts
 
     constructor(role, ...contents) {
         if (!VALID_ROLES.includes(role)) {
             throw new TypeError(`Invalid role: ${role}`);
         }
         this.#role = role;
-        this.#contents = contents;
+        this.#parts = contents;
     }
 
     get content() {
-        return this.#contents.join('');
+        return this.#parts.map(partToStr).filter(isStr).join('');
     }
 
-    appendContent(...contents) {
-        this.#contents.push(...contents);
+    addPart(...contents) {
+        this.#parts.push(...contents);
     }
 
     toString() {
